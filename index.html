@@ -1,0 +1,350 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#171b2d">
+<title>MenuX | Pizza House</title>
+
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:Arial,sans-serif;background:#f5f6fa;color:#202333}
+header{background:#171b2d;color:white;padding:20px}
+header h1{margin:0;color:#ffb52e;font-size:28px}
+header p{margin:6px 0 0;color:#c7c9d5}
+nav{display:flex;gap:8px;padding:12px;background:white;overflow-x:auto}
+button{border:0;border-radius:9px;padding:11px 14px;cursor:pointer;font-weight:bold;white-space:nowrap}
+nav button{background:#eee}
+nav button.active,.primary{background:#ffad27;color:#171b2d}
+main{max-width:1000px;margin:auto;padding:16px}
+h2{margin-top:10px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px}
+.card{background:white;border-radius:14px;padding:16px;box-shadow:0 3px 12px #0000000c}
+.food{font-size:44px;background:#fff2db;border-radius:12px;text-align:center;padding:16px}
+.price{font-weight:bold;color:#e27d00}
+.item{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 0;border-bottom:1px solid #eee}
+.hidden{display:none!important}
+.muted{color:#777}
+.order{background:white;border-radius:12px;padding:14px;margin:12px 0}
+input,select{padding:11px;border:1px solid #ddd;border-radius:8px;max-width:100%}
+.qr{text-align:center}
+.qr canvas,.qr img{display:block;margin:12px auto;max-width:100%}
+.qr input{width:100%;font-size:12px}
+button:disabled{opacity:.45;cursor:not-allowed}
+@media(max-width:500px){
+ main{padding:12px}
+ .grid{grid-template-columns:1fr}
+}
+</style>
+</head>
+
+<body>
+<header>
+<h1>MenuX</h1>
+<p>Pizza House · Digital Restaurant Menu</p>
+</header>
+
+<nav>
+<button class="active" onclick="show('menu',this)">Menu</button>
+<button onclick="show('cart',this)">My Cart</button>
+<button onclick="show('dashboard',this)">Dashboard</button>
+<button onclick="show('manage',this)">Manage Menu</button>
+<button onclick="show('qrcodes',this)">Table QR Codes</button>
+</nav>
+
+<main>
+
+<section id="menu">
+<h2>Our Menu 🍕</h2>
+<p class="muted" id="welcome">Welcome to Pizza House. Choose your favourites.</p>
+<div class="grid" id="foods"></div>
+</section>
+
+<section id="cart" class="hidden">
+<h2>Your Cart</h2>
+<div id="cartItems"></div>
+<h3 id="total">Total: ₹0</h3>
+<label>Table number</label><br><br>
+<select id="table">
+<option value="1">Table 1</option>
+<option value="2">Table 2</option>
+<option value="3">Table 3</option>
+<option value="4">Table 4</option>
+<option value="5">Table 5</option>
+<option value="6">Table 6</option>
+<option value="7">Table 7</option>
+<option value="8">Table 8</option>
+<option value="9">Table 9</option>
+<option value="10">Table 10</option>
+</select>
+<p><button class="primary" onclick="placeOrder()">Place Order</button></p>
+</section>
+
+<section id="dashboard" class="hidden">
+<h2>Restaurant Dashboard</h2>
+<p class="muted">Incoming orders on this browser.</p>
+<div id="orders"></div>
+</section>
+
+<section id="manage" class="hidden">
+<h2>Manage Menu</h2>
+<input id="newName" placeholder="Food name">
+<input id="newPrice" type="number" placeholder="Price ₹">
+<button class="primary" onclick="addFood()">Add Item</button>
+<div id="manageItems"></div>
+</section>
+
+<section id="qrcodes" class="hidden">
+<h2>Restaurant Table QR Codes</h2>
+<p class="muted">Scan a table QR to open its menu.</p>
+<p id="qrStatus" class="muted">QR codes will load when you open this section.</p>
+<div id="qrList" class="grid"></div>
+</section>
+
+</main>
+
+<script>
+"use strict";
+
+/* Your public website address */
+const SITE_URL = "https://fantastic-valkyrie-bcaef9.netlify.app/";
+
+let foods=[
+ {name:"Margherita Pizza",price:199,emoji:"🍕",available:true},
+ {name:"Farmhouse Pizza",price:299,emoji:"🍕",available:true},
+ {name:"Veg Burger",price:129,emoji:"🍔",available:true},
+ {name:"French Fries",price:99,emoji:"🍟",available:true},
+ {name:"Cold Coffee",price:89,emoji:"🥤",available:true}
+];
+
+let cart=[];
+let orders=[];
+let orderNumber=1;
+let qrLibraryPromise=null;
+let qrGenerated=false;
+
+function show(id,btn){
+ document.querySelectorAll("main section").forEach(s=>s.classList.add("hidden"));
+ document.getElementById(id).classList.remove("hidden");
+
+ document.querySelectorAll("nav button").forEach(b=>b.classList.remove("active"));
+ if(btn)btn.classList.add("active");
+
+ if(id==="qrcodes" && !qrGenerated){
+  generateQRs();
+ }
+}
+
+function loadQRLibrary(){
+ if(window.QRCode)return Promise.resolve();
+
+ if(!qrLibraryPromise){
+  qrLibraryPromise=new Promise((resolve,reject)=>{
+   const script=document.createElement("script");
+   script.src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js";
+   script.onload=()=>resolve();
+   script.onerror=()=>{
+    qrLibraryPromise=null;
+    reject(new Error("QR library could not load"));
+   };
+   document.head.appendChild(script);
+  });
+ }
+ return qrLibraryPromise;
+}
+
+async function generateQRs(){
+ const list=document.getElementById("qrList");
+ const status=document.getElementById("qrStatus");
+
+ status.textContent="Preparing table QR codes...";
+ list.innerHTML="";
+
+ try{
+  await loadQRLibrary();
+
+  for(let i=1;i<=10;i++){
+   const link=new URL(SITE_URL);
+   link.searchParams.set("table",i);
+
+   const card=document.createElement("div");
+   card.className="card qr";
+
+   const heading=document.createElement("h3");
+   heading.textContent="Table "+i;
+
+   const qrBox=document.createElement("div");
+
+   const description=document.createElement("p");
+   description.className="muted";
+   description.textContent="Scan to open Table "+i;
+
+   const input=document.createElement("input");
+   input.readOnly=true;
+   input.value=link.href;
+
+   const copy=document.createElement("button");
+   copy.className="primary";
+   copy.textContent="Copy Link";
+   copy.onclick=()=>copyLink(link.href);
+
+   card.append(heading,qrBox,description,input,copy);
+   list.appendChild(card);
+
+   new QRCode(qrBox,{
+    text:link.href,
+    width:170,
+    height:170,
+    correctLevel:QRCode.CorrectLevel.M
+   });
+  }
+
+  status.textContent="10 table QR codes ready.";
+  qrGenerated=true;
+
+ }catch(error){
+  status.textContent="QR generator could not load. Check your internet connection and try again.";
+  const retry=document.createElement("button");
+  retry.className="primary";
+  retry.textContent="Try Again";
+  retry.onclick=()=>generateQRs();
+  list.appendChild(retry);
+ }
+}
+
+function copyLink(link){
+ if(navigator.clipboard && window.isSecureContext){
+  navigator.clipboard.writeText(link)
+   .then(()=>alert("Link copied!"))
+   .catch(()=>prompt("Copy this link:",link));
+ }else{
+  prompt("Copy this link:",link);
+ }
+}
+
+function render(){
+ document.getElementById("foods").innerHTML=foods.map((f,i)=>`
+  <div class="card">
+   <div class="food">${f.emoji}</div>
+   <h3>${f.name}</h3>
+   <p class="price">₹${f.price}</p>
+   <p>${f.available?"Available":"Currently unavailable"}</p>
+   <button class="primary" ${f.available?"":"disabled"} onclick="addCart(${i})">Add to Cart</button>
+  </div>
+ `).join("");
+
+ document.getElementById("cartItems").innerHTML=
+ cart.length?cart.map((c,i)=>`
+  <div class="item">
+   <span>${c.name} × ${c.qty}</span>
+   <span>₹${c.price*c.qty}
+    <button onclick="changeQty(${i},-1)">−</button>
+    <button onclick="changeQty(${i},1)">+</button>
+   </span>
+  </div>
+ `).join(""):"Your cart is empty.";
+
+ document.getElementById("total").textContent=
+ "Total: ₹"+cart.reduce((s,c)=>s+c.price*c.qty,0);
+
+ document.getElementById("orders").innerHTML=
+ orders.length?orders.map((o,i)=>`
+  <div class="order">
+   <b>Order #${o.id} · Table ${o.table}</b>
+   <p>${o.items.map(x=>x.name+" × "+x.qty).join(", ")}</p>
+   <b>₹${o.total} · ${o.status}</b>
+   <p><button class="primary" onclick="finishOrder(${i})">Mark Completed</button></p>
+  </div>
+ `).join(""):"No orders yet.";
+
+ document.getElementById("manageItems").innerHTML=
+ foods.map((f,i)=>`
+  <div class="item">
+   <span>${f.name} · ₹${f.price}</span>
+   <button onclick="toggleFood(${i})">${f.available?"Disable":"Enable"}</button>
+  </div>
+ `).join("");
+}
+
+function addCart(i){
+ let f=foods[i];
+ let existing=cart.find(c=>c.name===f.name);
+
+ if(existing)existing.qty++;
+ else cart.push({...f,qty:1});
+
+ render();
+}
+
+function changeQty(i,amount){
+ cart[i].qty+=amount;
+ if(cart[i].qty<=0)cart.splice(i,1);
+ render();
+}
+
+function placeOrder(){
+ if(!cart.length){
+  alert("Your cart is empty!");
+  return;
+ }
+
+ const total=cart.reduce((s,c)=>s+c.price*c.qty,0);
+
+ orders.push({
+  id:orderNumber++,
+  table:document.getElementById("table").value,
+  items:cart.map(c=>({...c})),
+  total,
+  status:"Pending"
+ });
+
+ cart=[];
+ render();
+ alert("Order placed successfully!");
+ show("menu",document.querySelector("nav button"));
+}
+
+function finishOrder(i){
+ orders[i].status="Completed";
+ render();
+}
+
+function toggleFood(i){
+ foods[i].available=!foods[i].available;
+ render();
+}
+
+function addFood(){
+ const name=document.getElementById("newName").value.trim();
+ const price=Number(document.getElementById("newPrice").value);
+
+ if(!name||price<=0){
+  alert("Enter a valid food name and price.");
+  return;
+ }
+
+ foods.push({name,price,emoji:"🍽️",available:true});
+ document.getElementById("newName").value="";
+ document.getElementById("newPrice").value="";
+ render();
+}
+
+/* Automatically open the correct table menu after QR scan */
+function openScannedTable(){
+ const params=new URLSearchParams(location.search);
+ const table=params.get("table");
+
+ if(table && /^(10|[1-9])$/.test(table)){
+  document.getElementById("table").value=table;
+  document.getElementById("welcome").textContent=
+   "Welcome to Pizza House! You are ordering from Table "+table+".";
+ }
+}
+
+/* Start the customer menu immediately */
+render();
+openScannedTable();
+</script>
+</body>
+</html>

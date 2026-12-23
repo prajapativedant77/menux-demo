@@ -276,7 +276,7 @@ function render(){
  orders.length?orders.map((o,i)=>`
   <div class="order">
    <b>Order #${o.id} · Table ${o.table}</b>
-   <p>${o.items.map(x=>x.name+" × "+x.qty).join(", ")}</p>
+   <p>${o.items.map(x=>escapeHTML(x.name)+" × "+x.qty).join(", ")}</p>
    <b>₹${o.total} · ${o.status}</b>
    <p><button class="primary" onclick="finishOrder(${i})">Mark Completed</button></p>
   </div>

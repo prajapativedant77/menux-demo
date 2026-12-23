@@ -108,9 +108,9 @@ button:disabled{opacity:.45;cursor:not-allowed}
 "use strict";
 
 /* Your public website address */
-const SITE_URL = "https://fantastic-valkyrie-bcaef9.netlify.app/";
+const SITE_URL = "https://prajapativedant77.github.io/menux-demo/";
 
-let foods=[
+const DEFAULT_FOODS=[
  {name:"Margherita Pizza",price:199,emoji:"🍕",available:true},
  {name:"Farmhouse Pizza",price:299,emoji:"🍕",available:true},
  {name:"Veg Burger",price:129,emoji:"🍔",available:true},
@@ -118,9 +118,32 @@ let foods=[
  {name:"Cold Coffee",price:89,emoji:"🥤",available:true}
 ];
 
-let cart=[];
-let orders=[];
-let orderNumber=1;
+function readSaved(key,fallback){
+ try{
+  const saved=localStorage.getItem("menux_"+key);
+  return saved?JSON.parse(saved):fallback;
+ }catch(error){return fallback;}
+}
+let foods=readSaved("foods",DEFAULT_FOODS);
+let cart=readSaved("cart",[]);
+let orders=readSaved("orders",[]);
+let orderNumber=readSaved("orderNumber",1);
+
+function saveState(){
+ try{
+  localStorage.setItem("menux_foods",JSON.stringify(foods));
+  localStorage.setItem("menux_cart",JSON.stringify(cart));
+  localStorage.setItem("menux_orders",JSON.stringify(orders));
+  localStorage.setItem("menux_orderNumber",String(orderNumber));
+ }catch(error){
+  console.warn("MenuX could not save this browser's data.",error);
+ }
+}
+function escapeHTML(value){
+ return String(value).replace(/[&<>"']/g,char=>({
+  "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+ }[char]));
+}
 let qrLibraryPromise=null;
 let qrGenerated=false;
 
@@ -224,10 +247,11 @@ function copyLink(link){
 }
 
 function render(){
+ saveState();
  document.getElementById("foods").innerHTML=foods.map((f,i)=>`
   <div class="card">
    <div class="food">${f.emoji}</div>
-   <h3>${f.name}</h3>
+   <h3>${escapeHTML(f.name)}</h3>
    <p class="price">₹${f.price}</p>
    <p>${f.available?"Available":"Currently unavailable"}</p>
    <button class="primary" ${f.available?"":"disabled"} onclick="addCart(${i})">Add to Cart</button>
@@ -237,7 +261,7 @@ function render(){
  document.getElementById("cartItems").innerHTML=
  cart.length?cart.map((c,i)=>`
   <div class="item">
-   <span>${c.name} × ${c.qty}</span>
+   <span>${escapeHTML(c.name)} × ${c.qty}</span>
    <span>₹${c.price*c.qty}
     <button onclick="changeQty(${i},-1)">−</button>
     <button onclick="changeQty(${i},1)">+</button>
@@ -261,7 +285,7 @@ function render(){
  document.getElementById("manageItems").innerHTML=
  foods.map((f,i)=>`
   <div class="item">
-   <span>${f.name} · ₹${f.price}</span>
+   <span>${escapeHTML(f.name)} · ₹${f.price}</span>
    <button onclick="toggleFood(${i})">${f.available?"Disable":"Enable"}</button>
   </div>
  `).join("");
